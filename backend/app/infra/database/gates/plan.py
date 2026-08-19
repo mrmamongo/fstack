@@ -14,9 +14,7 @@ class PlanGateway:
     session: AsyncSession
 
     async def list_tasks(self) -> list[Task]:
-        result = await self.session.execute(
-            select(TaskModel).order_by(TaskModel.id)
-        )
+        result = await self.session.execute(select(TaskModel).order_by(TaskModel.id))
         return [self._to_task(row) for row in result.scalars()]
 
     @staticmethod

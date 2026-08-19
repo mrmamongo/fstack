@@ -20,9 +20,7 @@ from app.infra.database.gates.plan import PlanGateway
 
 class DatabaseProvider(Provider):
     @provide(scope=Scope.APP)
-    async def _get_engine(
-        self, config: Config
-    ) -> AsyncIterable[AsyncEngine]:
+    async def _get_engine(self, config: Config) -> AsyncIterable[AsyncEngine]:
         engine = create_async_engine(
             config.database.url,
             echo=config.database.echo,
@@ -31,9 +29,7 @@ class DatabaseProvider(Provider):
         await engine.dispose()
 
     @provide(scope=Scope.APP)
-    async def _get_sessionmaker(
-        self, engine: AsyncEngine
-    ) -> async_sessionmaker[AsyncSession]:
+    async def _get_sessionmaker(self, engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
         return async_sessionmaker(
             engine,
             expire_on_commit=False,

@@ -21,14 +21,12 @@ repos:
       - id: ruff-check
         args: [--fix]
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: "v1.17.0"
+  # mypy runs in the project venv (sees installed deps) from backend/.
+  # Scope: app + tests — alembic's `op`/`context` are runtime-injected and excluded.
+  - repo: local
     hooks:
       - id: mypy
-        args: []
-        additional_dependencies:
-          - pydantic>=2.13.4
-          - sqlalchemy>=2.0.52
-          - fastapi>=0.141.1
-          - dishka>=1.10.1
-          - types-python-dateutil
+        name: mypy (uv)
+        entry: bash -c 'cd backend && uv run --quiet mypy app tests'
+        language: system
+        pass_filenames: false

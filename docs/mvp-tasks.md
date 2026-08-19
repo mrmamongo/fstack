@@ -27,14 +27,14 @@
 ## Веха 3 — Chat-агент (массовое редактирование плана через NL)
 
 4. **bd: "Tool-определения для агента (move_task, add_task, set_dependency, reassign, set_progress)"**
-   - `backend/app/application/interactors/plan_edit.py`: интерпертер примитивов редактирования Plan (transactional apply, валидация: отсутствующие задачи, циклические зависимости, даты start<=end)
+   - `backend/app/application/interactors/plan_edit.py`: интерпретатор примитивов редактирования Plan (transactional apply, валидация: отсутствующие задачи, циклические зависимости, даты start<=end)
    - Pydantic-схемы для каждого tool-call + применение по очереди + diff
 
 5. **bd: "Chat endpoint: /api/chat (OpenRouter tool-calling)"**
    - `backend/app/infra/llm/openrouter.py`: клиент (httpx/OpenAI-compatible) с key из `.env` (`OPENROUTER_API_KEY`)
    - `POST /api/chat { message, plan }` → агент решает tool-calls → применяем → `{ plan, summary, changes[] }`
    - Модель: `deepseek-v4-pro-0813` (см. `.omo/omo.jsonc` — та же линейка)
-   - Грейс-модел: при отсутствии ключа — fallback ответ без изменений? (открытый вопрос)
+   - Grace-модель: при отсутствии ключа — fallback-ответ без изменений? (открытый вопрос)
 
 ## Веха 4 — Модалка задачи
 
@@ -53,5 +53,5 @@
 
 ## Инфраструктура
 
-12. **На теле-№: postgres через psycopg3** — когда Postgres нужен (SQLite остаётся дефолтом MVP)
-13. **Пока имуй: alembic для tasks + будущие таблицы** — уже есть (tasks table), новые сущности → autogenerate + commit
+12. **Postgres через psycopg3** — когда понадобится (SQLite остаётся дефолтом MVP)
+13. **Alembic для tasks + будущих таблиц** — уже есть (tasks table), новые сущности → autogenerate + commit

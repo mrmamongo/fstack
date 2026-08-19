@@ -1,0 +1,14 @@
+[api]
+host = "0.0.0.0"
+port = 8000
+debug = false
+project_name = "fstack"
+allow_origins = []
+
+[database]
+url = "sqlite+aiosqlite:///./fstack.db"
+echo = false
+
+[logging]
+level = "INFO"
+human_readable = true

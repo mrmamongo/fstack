@@ -1,0 +1,37 @@
+# --- Python / backend ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.pyc
+
+# --- Node / frontend ---
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+*.log
+
+# --- Env / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- OpenCode / OMO runtime artifacts (keep committed configs: .omo/omo.jsonc) ---
+.omo/run-continuation/
+.omo/plans/
+.omo/ulw-loop/
+.omo/qa-evidence/
+.omo/*.bak.*
+
+# --- Codegraph index ---
+.codegraph/

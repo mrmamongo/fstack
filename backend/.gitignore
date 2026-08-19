@@ -1,0 +1,16 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Local database (schema is owned by alembic migrations)
+*.db
+
+# Alembic runtime cache
+alembic/versions/__pycache__/

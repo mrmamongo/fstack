@@ -1,0 +1,68 @@
+// OMO project-level configuration (overrides ~/.omo/omo.jsonc for this repo)
+// All models routed through OpenRouter (provider: openrouter)
+{
+  "$schema": "https://raw.githubusercontent.com/code-yeongyu/oh-my-openagent/dev/assets/omo.schema.json",
+  "[opencode]": {
+    "agents": {
+      "sisyphus": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "oracle": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "librarian": {
+        "model": "openrouter/~deepseek/deepseek-v4-flash-latest"
+      },
+      "explore": {
+        "model": "openrouter/~deepseek/deepseek-v4-flash-latest"
+      },
+      "multimodal-looker": {
+        "model": "openrouter/moonshotai/kimi-k2.7-code"
+      },
+      "prometheus": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "metis": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "momus": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "atlas": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "sisyphus-junior": {
+        "model": "openrouter/deepseek/deepseek-v4-flash-latest"
+      }
+    },
+    "categories": {
+      "visual-engineering": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "ultrabrain": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "deep": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "artistry": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "quick": {
+        "model": "openrouter/~deepseek/deepseek-v4-flash-latest"
+      },
+      "unspecified-low": {
+        "model": "openrouter/~deepseek/deepseek-v4-flash-latest"
+      },
+      "unspecified-high": {
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813"
+      },
+      "writing": {
+        "model": "openrouter/~deepseek/deepseek-v4-flash-latest"
+      }
+    }
+  },
+  "_migrations": [
+    "2026-08-reasoning-unification"
+  ]
+}

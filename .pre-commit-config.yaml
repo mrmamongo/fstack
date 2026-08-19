@@ -27,6 +27,6 @@ repos:
     hooks:
       - id: mypy
         name: mypy (uv)
-        entry: bash -c 'cd backend && uv run --quiet mypy app tests'
+        entry: bash -c 'cd backend && /home/mrmamongo/.local/bin/uv run --quiet mypy app tests'
         language: system
         pass_filenames: false

@@ -10,33 +10,63 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiPlanExportRouteImport } from './routes/api/plan/export'
+import { Route as ApiPlanImportRouteImport } from './routes/api/plan/import'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiChatRoute = ApiChatRouteImport.update({
+  id: '/api/chat',
+  path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPlanExportRoute = ApiPlanExportRouteImport.update({
+  id: '/api/plan/export',
+  path: '/api/plan/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPlanImportRoute = ApiPlanImportRouteImport.update({
+  id: '/api/plan/import',
+  path: '/api/plan/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/plan/export': typeof ApiPlanExportRoute
+  '/api/plan/import': typeof ApiPlanImportRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/plan/export': typeof ApiPlanExportRoute
+  '/api/plan/import': typeof ApiPlanImportRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/plan/export': typeof ApiPlanExportRoute
+  '/api/plan/import': typeof ApiPlanImportRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/api/chat' | '/api/plan/export' | '/api/plan/import'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/api/chat' | '/api/plan/export' | '/api/plan/import'
+  id: '__root__' | '/' | '/api/chat' | '/api/plan/export' | '/api/plan/import'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiChatRoute: typeof ApiChatRoute
+  ApiPlanExportRoute: typeof ApiPlanExportRoute
+  ApiPlanImportRoute: typeof ApiPlanImportRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +78,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/chat': {
+      id: '/api/chat'
+      path: '/api/chat'
+      fullPath: '/api/chat'
+      preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plan/export': {
+      id: '/api/plan/export'
+      path: '/api/plan/export'
+      fullPath: '/api/plan/export'
+      preLoaderRoute: typeof ApiPlanExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plan/import': {
+      id: '/api/plan/import'
+      path: '/api/plan/import'
+      fullPath: '/api/plan/import'
+      preLoaderRoute: typeof ApiPlanImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiChatRoute: ApiChatRoute,
+  ApiPlanExportRoute: ApiPlanExportRoute,
+  ApiPlanImportRoute: ApiPlanImportRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

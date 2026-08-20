@@ -1,0 +1,31 @@
+# Dev overlay: frontend runs `npm run dev` (vite) with a bind mount,
+# backend stays as the built service from docker-compose.yml.
+#
+#   podman compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# Host node_modules are reused (linux/x86_64 glibc = node:22-slim compatible).
+# label=disable avoids SELinux denials without relabeling the repo directory.
+
+services:
+  backend:
+    # Dev: mount only the sources over the built image (its uv-managed
+    # .venv stays intact), auto-reload uvicorn. Dependency changes → rebuild.
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/alembic:/app/alembic
+      - ./backend/settings.toml:/app/settings.toml
+    command: >
+      sh -c "/app/.venv/bin/alembic upgrade head
+      && /app/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  frontend:
+    image: docker.io/library/node:22-slim
+    build: !reset null
+    command: npm run dev -- --host 0.0.0.0 --port 3000
+    environment:
+      API_BASE_URL: http://backend:8000
+    volumes:
+      - ./frontend:/app
+    working_dir: /app
+    security_opt:
+      - label=disable

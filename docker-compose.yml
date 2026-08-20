@@ -1,0 +1,41 @@
+# Local development stack: backend + frontend.
+# Prod deployment lives in infra/ (docker-compose + traefik + dozzle + k3s plans).
+
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      FSTACK_DATABASE__URL: sqlite+aiosqlite:///data/fstack.db
+      FSTACK_OPENROUTER__API_KEY: ${OPENROUTER_API_KEY:-}
+      FSTACK_OPENROUTER__MODEL: ${OPENROUTER_MODEL:-openrouter/deepseek/deepseek-v4-pro-0813}
+      FSTACK_OPENROUTER__BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      FSTACK_API__ALLOW_ORIGINS: '["http://localhost:3000","http://frontend:3000"]'
+    volumes:
+      - fstack_data:/app/data
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    environment:
+      # Frontend proxies /api and /mcp to the backend service (nitro).
+      NITRO_PROXY_TARGET: http://backend:8000
+      # Server-side chat probe (createServerFn) target.
+      API_BASE_URL: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  fstack_data:

@@ -12,3 +12,11 @@ echo = false
 [logging]
 level = "INFO"
 human_readable = true
+
+[openrouter]
+api_key = ""
+model = "openrouter/deepseek/deepseek-v4-pro-0813"
+base_url = "https://openrouter.ai/api/v1"
+
+[chat]
+system_prompt_template = "configs/prompts/chat_agent.j2"

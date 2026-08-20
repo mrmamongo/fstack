@@ -9,9 +9,13 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        # docker-compose uses non-PyYAML tags (e.g. !reset); docker parses them.
+        exclude: docker-compose.*\.ya?ml$
       - id: check-toml
       - id: detect-private-key
       - id: check-added-large-files
+        # demo media is intentionally committed (no Git LFS in this repo yet).
+        exclude: \.mp4$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: "v0.12.10"

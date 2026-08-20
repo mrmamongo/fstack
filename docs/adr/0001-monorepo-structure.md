@@ -1,37 +1,37 @@
-# ADR-0001: Monorepo structure — two apps, no shared JS workspace
+# ADR-0001: Структура монорепозитория — два приложения, без общего JS-воркспейса
 
-- **Status**: Accepted
-- **Date**: 2026-08-19
+- **Статус**: Принят
+- **Дата**: 2026-08-19
 
-## Context
+## Контекст
 
-fstack is an MVP of an interactive project-planning tool: a Gantt chart + natural-language chat editing + Excel import/export. It needs a web frontend and an API backend. We need a repository layout that is simple for an MVP but doesn't paint us into a corner if shared code appears later.
+fstack — MVP интерактивного инструмента планирования проектов: диаграмма Ганта + редактирование плана чатом на естественном языке + импорт/экспорт Excel. Нужны веб-фронтенд и API-бэкенд. Требуется раскладка репозитория, простая для MVP, но не загоняющая в угол, если позже появится общий код.
 
-The project uses oh-my-openagent (OpenCode) for development, with project-level model routing in `.omo/omo.jsonc` and a task/ADR store in `.beads/`.
+Проект разрабатывается в oh-my-openagent (OpenCode), с маршрутизацией моделей на уровне проекта в `.omo/omo.jsonc` и хранилищем задач/ADR в `.beads/`.
 
-## Decision
+## Решение
 
-Two top-level app directories, no shared workspace yet:
+Два каталога приложений верхнего уровня, общего воркспейса пока нет:
 
 ```
 fstack/
-├── backend/     # FastAPI + pydantic v2 + uv — the whole backend
-└── frontend/    # React + TanStack Start (Vite + Nitro + file-based routes)
+├── backend/     # FastAPI + pydantic v2 + uv — весь бэкенд
+└── frontend/    # React + TanStack Start (Vite + Nitro + файловые маршруты)
 ```
 
-- `backend/` holds the entire API server: FastAPI app, pydantic schemas, routers, services (chat editing, excel, gantt ops).
-- `frontend/` holds the web app: TanStack Start scaffold with file-based routing, `src/routes/`, `src/components/`.
-- No `packages/` shared workspace yet. Both apps are standalone (own `pyproject.toml` / `package.json`).
+- `backend/` содержит весь API-сервер: FastAPI-приложение, pydantic-схемы, роутеры, сервисы (редактирование через чат, Excel, операции над гантом).
+- `frontend/` содержит веб-приложение: scaffold TanStack Start с файловой маршрутизацией, `src/routes/`, `src/components/`.
+- Общего воркспейса `packages/` пока нет. Оба приложения самостоятельны (собственные `pyproject.toml` / `package.json`).
 
-## Consequences
+## Последствия
 
-- **Simple**: no workspace orchestration to learn or maintain for an MVP.
-- **Shared types duplication**: the plan/task schema exists on both sides (pydantic + TypeScript). For an MVP we accept duplication; the boundary contract is the JSON shape of `Task`/`Plan` served by the API.
-- **Trigger to add `packages/`**: when real duplication appears beyond the schema (e.g. shared plan-mutation logic, shared validation), extract a shared package then.
-- **Model routing** lives in `.omo/omo.jsonc` at the repo root — works for both app directories since OpenCode is launched from the repo root.
-- **Tasks/ADR** live in `.beads/` (user-managed), ADRs in `docs/adr/`.
+- **Простота**: для MVP не нужно осваивать и поддерживать оркестрацию воркспейса.
+- **Дублирование общих типов**: схема plan/task существует с обеих сторон (pydantic + TypeScript). Для MVP принимаем дублирование; контрактом на границе является JSON-форма `Task`/`Plan`, отдаваемая API.
+- **Триггер для добавления `packages/`**: когда появится реальное дублирование помимо схемы (например, общая логика мутаций плана, общая валидация) — тогда и выделим общий пакет.
+- **Маршрутизация моделей** живёт в `.omo/omo.jsonc` в корне репо — работает для обоих каталогов приложений, поскольку OpenCode запускается из корня репозитория.
+- **Задачи/ADR** живут в `.beads/` (управляется пользователем), ADR — в `docs/adr/`.
 
-## Alternatives considered
+## Рассмотренные альтернативы
 
-- **`apps/web` + `apps/api` under a workspace root** — more ceremony than the MVP needs; no shared code yet.
-- **Single app (frontend only)** — rejected: chat editing and Excel parsing are backend concerns; the API boundary is the natural place for the agent's tool-calling edits.
+- **`apps/web` + `apps/api` под корнем воркспейса** — больше церемоний, чем нужно MVP; общего кода пока нет.
+- **Единое приложение (только фронтенд)** — отвергнуто: редактирование через чат и парсинг Excel — заботы бэкенда; граница API — естественное место для правок агента через tool-calling.

@@ -1,48 +1,48 @@
-# ADR-0002: Backend architecture — layered, Dishka DI, SQLite→Postgres
+# ADR-0002: Архитектура бэкенда — слои, DI на Dishka, SQLite→Postgres
 
-- **Status**: Accepted
-- **Date**: 2026-08-19
+- **Статус**: Принят
+- **Дата**: 2026-08-19
 
-## Context
+## Контекст
 
-The backend follows the approach of a production reference (`~/work/ergpt/backend`): hexagonal layering, Dishka DI, thin FastAPI routers, gateway-separated infra, structlog, dynaconf config. The reference is a 1100+ file monolith (NATS, Qdrant, S3, TaskIQ, auth). fstack is an MVP — we keep the *discipline* but cut the ceremony, and improve incrementally later.
+Бэкенд следует подходу: гексагональная слоистость, DI на Dishka, тонкие FastAPI-роутеры, инфраструктура за гейтвеями, structlog, конфигурация dynaconf. Референс — монолит на 1100+ файлов (NATS, Qdrant, S3, TaskIQ, auth). fstack — MVP: сохраняем *дисциплину*, но режем церемонии, улучшаем постепенно.
 
-## Decision
+## Решение
 
-### Layers
+### Слои
 
 ```
 app/
-├── main.py               # create_asgi_app() + dishka container composition
-├── config.py             # dynaconf → pydantic models (typed sections)
-├── errors.py             # typed app errors + unified error format (single file)
-├── bootstrap/            # di.py, fastapi.py (setup), logging.py (structlog)
+├── main.py               # create_asgi_app() + композиция dishka-контейнера
+├── config.py             # dynaconf → pydantic-модели (типизированные секции)
+├── errors.py             # типизированные ошибки приложения + единый формат ошибок (один файл)
+├── bootstrap/            # di.py, fastapi.py (настройка), logging.py (structlog)
 ├── application/
-│   ├── schemas.py        # pydantic models (Task, Plan, enums) — NO separate domain layer
-│   └── interactors/      # business logic (renamed from "usecases")
+│   ├── schemas.py        # pydantic-модели (Task, Plan, енумы) — БЕЗ отдельного domain-слоя
+│   └── interactors/      # бизнес-логика (переименовано из "usecases")
 ├── infra/
-│   ├── database/         # SQLAlchemy models, engine/session provider, gates
+│   ├── database/         # SQLAlchemy-модели, engine/провайдер сессий, гейты
 │   └── ...
 └── presentation/
     └── fastapi/
-        └── routes/       # thin routers (DishkaRoute)
+        └── routes/       # тонкие роутеры (DishkaRoute)
 ```
 
-### Specific choices
+### Конкретные решения
 
-| Concern | Choice | Rationale |
+| Аспект | Выбор | Обоснование |
 |---|---|---|
-| DI | **Dishka (mandatory)** | Reference core. Not FastAPI `Depends` — single container, `FromDishka` injection, async-resource lifecycle scales to Postgres/LLM infra. |
-| Business logic | `@dataclass(slots=True)` callable classes named **Interactors** (not "usecases") | Same pattern as reference, renamed per team preference. |
-| Domain layer | **Removed** | Reference separates entity ↔ ORM ↔ wire (needs both SQLAlchemy + pydantic). MVP: `application/schemas.py` pydantic models serve as both domain and API contract. |
-| Config | **dynaconf + pydantic models** (NOT pydantic-settings) | `settings.toml` loaded by dynaconf, typed into pydantic section models. |
-| DB | **SQLAlchemy (async) on SQLite** now; **psycopg3** in dependencies for Postgres later | SQLite for zero-setup MVP; psycopg3 (async) is the intended prod driver. Gateway pattern so Postgres swaps in without touching interactors. |
-| Errors | Single `errors.py`, unified `{"error": {code, message, detail}}` | One handler, a few typed exceptions. No taxonomy yet. |
-| Logging | structlog, consumer-routed | Cheap, matches reference. |
-| Tracing | **Deferred** | No OTel/OpenTelemetry for MVP. |
-| Migrations | `Base.metadata.create_all` + seed for MVP | Alembic deferred to Postgres rollout. |
+| DI | **Dishka (обязательно)** | Ядро референса. Не FastAPI `Depends` — единый контейнер, инъекция через `FromDishka`, жизненный цикл async-ресурсов масштабируется на Postgres/LLM-инфраструктуру. |
+| Бизнес-логика | Вызываемые классы `@dataclass(slots=True)` с именем **Interactors** (не "usecases") | Тот же паттерн, что в референсе; переименовано по предпочтению команды. |
+| Domain-слой | **Убран** | В референсе разделены entity ↔ ORM ↔ wire (нужны и SQLAlchemy, и pydantic). В MVP pydantic-модели из `application/schemas.py` служат и доменом, и контрактом API. |
+| Конфигурация | **dynaconf + pydantic-модели** (НЕ pydantic-settings) | `settings.toml` загружает dynaconf, типизируется в pydantic-модели по секциям. |
+| БД | **SQLAlchemy (async) на SQLite** сейчас; **psycopg3** в зависимостях для Postgres позже | SQLite для MVP без настройки; psycopg3 (async) — целевой прод-драйвер. Паттерн гейтвея позволяет подменить Postgres, не трогая интеракторы. |
+| Ошибки | Единый `errors.py`, формат `{"error": {code, message, detail}}` | Один обработчик, несколько типизированных исключений. Таксономии пока нет. |
+| Логирование | structlog, consumer-routed | Дёшево, совпадает с референсом. |
+| Трейсинг | **Отложен** | Никакого OTel/OpenTelemetry в MVP. |
+| Миграции | Для MVP — `Base.metadata.create_all` + seed | Alembic — отложено до перехода на Postgres. |
 
-### Interactor / request path
+### Путь запроса / интерактор
 
 ```
 GET /api/plan
@@ -51,16 +51,16 @@ GET /api/plan
   → infra/database/gates/plan.py           (PlanGateway, AsyncSession)
 ```
 
-## Consequences
+## Последствия
 
-- Dishka container is composed in `bootstrap/di.py` with providers split per concern (DatabaseProvider, InteractorProvider...) — mirrors reference but ~4 providers, not 12.
-- Interactors stay thin and testable: a dataclass with injected gateways/session, no framework coupling.
-- SQLite now / Postgres later means the `PlanStore`-style gateway must stay behind the session — already satisfied by SQLAlchemy async session.
-- Added `tests/` following reference pytest config: `asyncio_mode=auto`, `pythonpath=["src"]` analog, markers for integration.
+- Контейнер Dishka компонуется в `bootstrap/di.py`, провайдеры разделены по зонам ответственности (DatabaseProvider, InteractorProvider...) — как в референсе, но ~4 провайдера вместо 12.
+- Интеракторы остаются тонкими и тестируемыми: dataclass с инъекцией гейтвеев/сессии, без привязки к фреймворку.
+- SQLite сейчас / Postgres позже означает, что гейтвей в духе `PlanStore` должен жить за сессией — уже обеспечено async-сессией SQLAlchemy.
+- Добавлен `tests/` по конфигурации pytest референса: `asyncio_mode=auto`, аналог `pythonpath=["src"]`, маркеры для интеграционных тестов.
 
-## Alternatives considered
+## Рассмотренные альтернативы
 
-- **FastAPI `Depends` instead of Dishka** — rejected. Dishka is explicitly required as a core component for parity with the reference and future async-resource lifecycle.
-- **pydantic-settings** — rejected in favor of dynaconf + pydantic models (reference parity, layered TOML envs).
-- **Keeping a `domain/` layer** — rejected for MVP; no ORM↔entity↔wire separation needed yet. Re-introduce only when business invariants diverge from the wire contract.
-- **Postgres from day one** — rejected; SQLite removes local setup friction for a demo-grade MVP.
+- **FastAPI `Depends` вместо Dishka** — отвергнуто. Dishka — обязательный стержневой компонент для паритета с референсом и будущего жизненного цикла async-ресурсов.
+- **pydantic-settings** — отвергнуто в пользу dynaconf + pydantic-моделей (паритет с референсом, слоёные TOML-окружения).
+- **Сохранение слоя `domain/`** — отвергнуто для MVP; разделения ORM↔entity↔wire пока не требуется. Вернуть только когда бизнес-инварианты разойдутся с wire-контрактом.
+- **Postgres с первого дня** — отвергнуто; SQLite убирает трение локальной настройки для MVP демо-уровня.

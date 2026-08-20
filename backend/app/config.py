@@ -28,10 +28,22 @@ class LoggingConfig(BaseModel):
     human_readable: bool = True
 
 
+class OpenRouterConfig(BaseModel):
+    api_key: str | None = None
+    model: str = "openrouter/deepseek/deepseek-v4-pro-0813"
+    base_url: str = "https://openrouter.ai/api/v1"
+
+
+class ChatConfig(BaseModel):
+    system_prompt_template: str = "configs/prompts/chat_agent.j2"
+
+
 class Config(BaseModel):
     api: ApiConfig
     database: DatabaseConfig
     logging: LoggingConfig
+    openrouter: OpenRouterConfig
+    chat: ChatConfig
 
 
 @lru_cache
@@ -45,4 +57,6 @@ def get_config() -> Config:
         api=ApiConfig(**dict(raw.api)),
         database=DatabaseConfig(**dict(raw.database)),
         logging=LoggingConfig(**dict(raw.logging)),
+        openrouter=OpenRouterConfig(**dict(raw.openrouter)),
+        chat=ChatConfig(**dict(raw.chat)),
     )

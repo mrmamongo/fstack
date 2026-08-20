@@ -20,3 +20,21 @@ class TaskNotFoundError(AppError):
     code = "task_not_found"
     message = "Task not found"
     status_code = 404
+
+
+class PlanValidationError(AppError):
+    code = "plan_validation"
+    message = "Plan validation failed"
+    status_code = 422
+
+
+class ExcelImportError(AppError):
+    code = "excel_import"
+    message = "Excel import failed"
+    status_code = 422
+
+
+class ChatDisabledError(AppError):
+    code = "chat_disabled"
+    message = "Chat is not configured (missing API key)"
+    status_code = 503

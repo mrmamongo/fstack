@@ -41,3 +41,8 @@ Thumbs.db
 *.db
 .beads-credential-key
 .beads/proxieddb/
+
+.playwright-mcp
+.codex
+
+.claude

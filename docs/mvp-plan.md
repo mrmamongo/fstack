@@ -1,133 +1,197 @@
-# MVP Plan — fstack
+# MVP-план — fstack
 
-Draft architecture for the v0. Backend specifics are pending a reference the user will provide; product-level structure below is reference-independent.
+Архитектура v0. Бэкенд следует референсной раскладке (слоистый FastAPI + Dishka, см. ADR-0002); все продуктовые решения ниже закрыты (§9).
 
-## 1. Goals (from the brief)
+## 1. Цели (из ТЗ)
 
-1. Open page → interactive **Gantt chart** with seeded (cached) test data. Optionally upload own **Excel** task list.
-2. Next to the chart — a **chat** panel for natural-language bulk editing: move tasks, change dependencies, add tasks, reassign assignees. Agent-driven changes reflect on the chart **instantly**.
-3. Click a task → **modal** with details (content TBD).
-4. **Export** the plan back to Excel.
+1. Открыл страницу → интерактивная **диаграмма Ганта** с засеянными (кэшированными) тестовыми данными. Опционально — загрузка своего **Excel**-файла со списком задач.
+2. Рядом с диаграммой — **чат**-панель для массового редактирования плана на естественном языке: переносить задачи, менять зависимости, добавлять задачи, переназначать исполнителей. Правки от агента отражаются на диаграмме **мгновенно (стриминг)**.
+3. Клик по задаче → **модалка** с деталями (решено: расширенный набор, см. §9.3).
+4. **Экспорт** плана обратно в Excel.
 
-## 2. User flows
+## 2. Пользовательские потоки
 
-```
-A. First load          → seeded plan (local cache / API) → Gantt renders
-B. Upload Excel        → file → API parses → normalized plan → Gantt re-renders
-C. Chat edit           → "перенеси задачу X на 3 дня" → agent tool-calls → plan diff → Gantt updates
-D. Click task          → modal with details + inline quick edits
-E. Export              → API generates .xlsx → browser download
-```
-
-## 3. Architecture overview
-
-```
-┌──────────────────────────┐        ┌──────────────────────────┐
-│  frontend/               │  REST  │  backend/                │
-│  TanStack Start          │ ◄────► │  FastAPI + pydantic v2   │
-│  ───────────────         │        │  ───────────────         │
-│  Gantt chart component   │        │  /api/plan (seeded)      │
-│  Chat panel (useChat)    │        │  /api/plan/import        │
-│  Task modal              │        │  /api/plan/export        │
-│  TanStack Query (state)  │        │  /api/chat (agent)       │
-└──────────────────────────┘        │  services/ (gantt ops,   │
-                                    │   excel, chat editing)   │
-                                    └──────────────────────────┘
+```mermaid
+flowchart LR
+    A[Первая загрузка] --> A1["Засеянный план (локальный кэш / API)"] --> A2[Гант рендерится]
+    B[Загрузка Excel] --> B1[Файл] --> B2[API парсит] --> B3[Нормализованный план] --> B4[Гант перерисовывается]
+    C[Правка чатом] --> C1["«перенеси задачу X на 3 дня»"] --> C2[Агент делает tool-calls] --> C3[diff плана] --> C4[Гант обновляется]
+    D[Клик по задаче] --> D1["Модалка с деталями + быстрые инлайн-правки"]
+    E[Экспорт] --> E1[API генерирует .xlsx] --> E2[Браузер скачивает]
 ```
 
-- **Plan state**: single source of truth = API. Frontend holds a TanStack Query cache of the plan; seeded fallback data lives in frontend for offline demo (matches "renders without backend dependency").
-- **Chat flow**: `POST /api/chat { message, plan }` → agent (OpenRouter, tool-calling, DeepSeek V4 Pro) decides edits → backend applies them **transactionally** → returns `{ plan, summary, changes[] }`. Frontend invalidates the query → Gantt re-renders. Streaming (SSE) optional later.
-- **"Instant"**: changes apply after the agent's edit round-trip (seconds). True streaming of intermediate edits is a stretch goal.
+## 3. Обзор архитектуры
 
-## 4. Data model (draft)
+```mermaid
+flowchart LR
+    subgraph FE[frontend / TanStack Start]
+        G[ReUI Gantt]
+        C[Чат-панель useChat]
+        M[Модалка задачи]
+        Q[TanStack Query — состояние]
+    end
+
+    subgraph BE[backend / FastAPI + pydantic v2]
+        P1["/api/plan (seed)"]
+        P2["/api/plan/import"]
+        P3["/api/plan/export"]
+        P4["/api/chat (pydantic-ai)"]
+        P5["/mcp (FastMCP-сервер)"]
+        I[Интеракторы + FastMCP-инструменты — правки плана через MCP]
+    end
+
+    FE <-->|"REST"| BE
+    C <-->|"AGUI SSE"| P4
+    P4 -. внутрипроцессный MCPToolset .-> P5
+    P5 --> I
+```
+
+- **Состояние плана**: единственный источник правды — **SQLite** на бэкенде (переживает рестарты). Фронтенд держит кэш плана в TanStack Query; засеянные fallback-данные живут на фронте для офлайн-демо (соответствует «рендерится без зависимости от бэкенда»).
+- **Поток чата**: фронт использует **TanStack AI** (`useChat`) + `fetchServerSentEvents('/api/chat')` → сервер фронта проксирует на FastAPI-бэкенд → бэкенд гоняет агента **pydantic-ai** (OpenRouter, DeepSeek V4 Pro), который правит план через in-process FastMCP-сервер → бэкенд стримит **AGUI SSE**-события обратно на фронт. Фронт инвалидирует query → Гант перерисовывается.
+- **Протокол фронт↔бэк**: **AGUI SSE** (wire-формат TanStack AI) — единственный контракт, который понимает `@tanstack/ai-client`. Без `@tanstack/ai-openai`; LLM-вызов остаётся в Python.
+- **«Мгновенно» (требование MVP)**: правки агента стримятся на диаграмму **по мере того, как агент выдаёт каждый tool-call**, а не одним пакетом после раунда. Каждый tool-call (move/add/reassign...) применяется и перерисовывает Гант в реальном времени через SSE (`/api/chat` стримит AGUI-события tool-call). Это **жёсткое требование v0** (из ТЗ: «Изменения от агента мгновенно отражаются на диаграмме»), не опциональная цель.
+- **Гант**: **ReUI Gantt** (`@reui/gantt`, Radix-флейвор) — shadcn-компонент в режиме copy-and-own, совпадающий по теме с остальным приложением.
+
+## 4. Модель данных (черновик)
 
 ```python
 class Task(BaseModel):
-    id: str                      # stable id, e.g. "T-12"
+    id: str                      # стабильный id, напр. "T-12"
     name: str
+    description: str = ""        # из Excel «описание»
     assignee: str | None
     start: date
-    end: date                    # or duration_days; start+end is simpler for Gantt
+    end: date
+    duration_days: int = 1       # производное от end - start (Excel «длительность»)
     progress: int                # 0..100
     status: Literal["todo","in_progress","done","blocked"]
-    dependencies: list[str]      # task ids
-    priority: int                # 1..5, for coloring
-    notes: str = ""              # modal content
+    dependencies: list[str]      # id задач (Excel «предшественники»)
+    priority: int                # 1..5, для раскраски
+    notes: str = ""              # контент только для модалки (доп., не в Excel)
 
 class Plan(BaseModel):
     tasks: list[Task]
-    meta: dict                   # name, dates bounds, source (seed|excel)
+    meta: dict                   # имя, границы дат, источник (seed|excel)
 ```
 
-## 5. API surface (draft)
+## 5. Поверхность API
 
-| Method | Path | Purpose |
+| Метод | Путь | Назначение |
 |---|---|---|
-| GET | `/api/plan` | current plan (seeded on boot) |
-| POST | `/api/plan/import` | multipart `.xlsx` → normalized plan |
-| GET | `/api/plan/export` | `.xlsx` download of current plan |
-| POST | `/api/chat` | `{ message, plan }` → `{ plan, summary, changes[] }` |
-| GET | `/health` | liveness |
+| GET | `/api/plan` | текущий план (засеян при старте) |
+| POST | `/api/plan/import` | multipart `.xlsx` → нормализованный план (replace) |
+| GET | `/api/plan/export` | скачивание `.xlsx` текущего плана |
+| GET | `/api/chat` | probe: `{"enabled": bool}` (grace-режим чата) |
+| POST | `/api/chat` | AG-UI `RunAgentInput` на вход → **AGUI SSE**-стрим на выход (pydantic-ai `AGUIAdapter`) |
+| ANY | `/mcp/` | FastMCP streamable-http (инструменты правки плана; также для внешних MCP-клиентов) |
+| GET | `/health` | живость |
 
-## 6. Frontend structure
+## 6. Структура фронтенда
 
+```mermaid
+flowchart LR
+    SRC[src/]
+    SRC --> ROUTES[routes/]
+    SRC --> COMP[components/]
+    SRC --> LIB[lib/]
+
+    ROUTES --> R1[index.tsx — AppShell: Гант + чат + модалки]
+
+    COMP --> LAYOUT[layout/]
+    COMP --> GANTT[gantt/]
+    COMP --> CHAT[chat/]
+    COMP --> MODAL[task-modal/]
+    COMP --> UPLOAD[upload/]
+
+    LAYOUT --> L1["AppShell, PlanWorkspace — рамка (resizable split + оверлеи; ADR-0005)"]
+    GANTT --> G1["обёртка ReUI Gantt (@reui/gantt, Radix-флейвор)"]
+    CHAT --> C1["ChatPanel (табы + MessageList + InputBar)"]
+    MODAL --> M1["TaskModal, инлайн-редакторы"]
+    UPLOAD --> U1["ExcelUploadButton, ExportButton"]
+
+    LIB --> A1["api.ts — типизированный API-клиент (хуки TanStack Query)"]
+    LIB --> A2["chats.ts — localStorage-хранилище чатов (табы, fstack.chats.v1)"]
+    LIB --> A3["layout.ts — состояние layout (fstack.layout.v1, ADR-0005)"]
+    LIB --> A4["seed.ts — fallback seed-данные"]
+    LIB --> A5["plan.ts — помощники по плану (diff, нормализация)"]
 ```
-src/
-├── routes/
-│   └── index.tsx          # main page: Gantt + chat + modals
-├── components/
-│   ├── gantt/             # chart wrapper (lib TBD)
-│   ├── chat/              # ChatPanel, MessageList, InputBar
-│   ├── task-modal/        # TaskModal, inline editors
-│   └── upload/            # ExcelUploadButton, ExportButton
-├── lib/
-│   ├── api.ts             # typed API client (TanStack Query hooks)
-│   ├── seed.ts            # fallback seed data
-│   └── plan.ts            # plan helpers (diff, normalize)
-```
 
-## 7. Chat agent design
+Layout-соглашения (оболочка, докинг чата, модель скролла, оверлеи) — см. **ADR-0005**: frameless полноэкранный горизонтальный `ResizablePanelGroup` (Гант занимает всё / чат ~30% с границами 320–480px), без header и без сайдбара в v0 — Import/Export живут в тулбаре Ганта; сворачивание → floating-бабл, мобильный чат → правый `Sheet`, приложение на всю высоту со скроллом внутри панелей.
 
-- **Model**: `openrouter/deepseek/deepseek-v4-pro-0813` (thinking agent) — configured per project `.omo/omo.jsonc`; the chat endpoint uses the same OpenRouter key from backend env.
-- **Mechanism**: structured tool calls, not free-form prose:
+## 7. Дизайн чат-агента
+
+- **Агент**: **pydantic-ai** (Python), модель из `config.openrouter.model` (дефолт `openrouter/deepseek/deepseek-v4-pro-0813`, переопределяется env). Инструкции — из **jinja2-шаблона** (`configs/prompts/chat_agent.j2`, путь в `config.chat.system_prompt_template`).
+- **Инструменты**: exposed через in-process **FastMCP**-сервер и подключаются к агенту через `MCPToolset(fastmcp_server)` (in-memory, без сетевого хопа). Инструменты:
   - `move_task(task_id, new_start, new_end?)`
   - `add_task(name, start?, end?, assignee?, dependencies?)`
   - `remove_task(task_id)`
   - `set_dependency(task_id, depends_on, add|remove)`
   - `reassign(task_id, assignee)`
   - `set_progress(task_id, progress)`
-- **Backend**: applies tools in order, validates (no circular deps, dates sane), returns diff. Rejects invalid batches with a clear message the agent can correct.
-- Frontend sends `plan` JSON with each message → stateless agent turn; keeps history in the chat UI (messages array), not in the API.
+- **Бэкенд**: применяет инструменты по очереди, валидирует (без циклических зависимостей, вменяемые даты), отклоняет невалидные вызовы понятным агенту сообщением.
+- **Семантика транзакций (проверено живьём)**: каждый tool-call резолвится в собственном REQUEST-скоупе Dishka со свежей `AsyncSession` (открывается/закрывается `@inject` из dishka-fastmcp вокруг каждого вызова). Интерактор валидирует, мутирует и **коммитит внутри** — одна короткая транзакция на tool-call, без вложенности, без локов на время латентности LLM. Ошибка инструмента отдаётся LLM как tool error для самокоррекции. Атомарность на *поколение* (generation) в v0 явно не обеспечивается (принято; см. роадмап).
+- **Стриминг → AGUI**: эндпоинт `/api/chat` прогоняет агента через официальный **pydantic-ai `AGUIAdapter`** — он конвертирует события агента (tool-calls, текстовые дельты) в AGUI SSE-события (`TOOL_CALL_START/ARGS/END/RESULT`, `TEXT_MESSAGE_*`, `RUN_*`) — ровно то, что парсит `fetchServerSentEvents` из `@tanstack/ai-client`. Каждый tool-call применяется и стримится немедленно → Гант перерисовывается живьём.
+- **Хранение истории чатов (решено для v0)**: бэкенд по чатам **stateless** (история на клиенте по AG-UI — фронт отправляет полный список сообщений с каждым run). Фронт держит **несколько чатов в localStorage** (версионируемый ключ `fstack.chats.v1`, потолок ~20) и рендерит их как **табы сверху чат-панели**; каждый таб — свой `threadId` со своей AG-UI-историей. `×` у таба удаляет чат, `+` создаёт новый; авто-заголовок — первое сообщение пользователя. Удаление чата никогда не трогает план — единственный источник правды плана в SQLite.
+- **Поток данных**: бэкенд читает текущий план из БД (единственный источник правды) — фронт отправляет через TanStack AI только сообщение пользователя, не копию плана. История чата живёт в UI чата (массив messages), не в API.
+- **Grace-режим**: если `OPENROUTER_API_KEY` отсутствует, чат-панель скрыта в UI (`GET /api/chat` → `{"enabled": false}`).
 
-## 8. Excel import/export format
+## 8. Формат импорта/экспорта Excel
 
-Suggested column mapping (both directions):
+**Обязательные колонки (из ТЗ)** — входной Excel использует длительности и предшественников, а НЕ абсолютные даты start/end:
 
-| Column | Task field | Notes |
+| Колонка (RU, как в ТЗ) | Поле Task | Примечания |
 |---|---|---|
-| ID | id | optional on import; generated if absent |
-| Task Name | name | required |
-| Assignee | assignee | |
-| Start Date | start | ISO or `YYYY-MM-DD` |
-| End Date | end | |
-| Progress % | progress | 0–100 |
-| Status | status | todo/in_progress/done/blocked |
-| Dependencies | dependencies | comma/`;`-separated IDs |
-| Priority | priority | 1–5 |
+| задача | name | обязательна |
+| описание | description | свободный текст |
+| исполнитель | assignee | |
+| длительность | duration_days | напр. «3» или «3 days» — двигает start/end |
+| предшественники | dependencies | названия/id задач-предшественников |
 
-## 9. Open questions (need your input)
+**Производные поля (не в Excel, вычисляет бэкенд):** даты `start`/`end` (из длительности + предшественников, forward-scheduling от начала проекта), `progress`, `status`, `priority`, `id`. Таким образом, модель Task получает поле `description` (отдельно от модалочных `notes`) и `duration_days`; `start`/`end` вычисляются при нормализации.
 
-1. **Gantt library**: `gantt-task-react` (React-native, deps/click support, stale-ish) · `frappe-gantt` (polished, vanilla, wrapper needed) · custom SVG (full control, more work). My pick: **gantt-task-react** for speed, swap later if it fights us.
-2. **Chat streaming**: single response (fast to build) vs SSE streaming (nicer UX). MVP: single response.
-3. **Modal content**: fields beyond the table (notes, priority, dependencies editor)? Proposal: name/assignee/dates/progress/status/dependencies + notes — all inline-editable.
-4. **Plan persistence**: in-memory on the API (resets on restart) is fine for MVP? Or localStorage persistence on the frontend?
-5. **Excel import**: replace whole plan, or merge with existing tasks?
-6. **Backend reference**: structure/stack of `backend/` per your reference — pending.
+**Экспорт**: пишет те же колонки обратно (задача, описание, исполнитель, длительность, предшественники). `duration_days` = `end - start`. `предшественники` = названия зависимостей.
 
-## 10. Milestones
+**Замечание о планировании**: поскольку Excel даёт только длительности + предшественников, бэкенд обязан делать forward-scheduling: назначать даты start обходом зависимостей (задача стартует после окончания всех предшественников), от настраиваемой даты начала проекта. Это реальная логика (см. §9.6) — не простое копирование колонок.
 
-1. Backend skeleton (per reference) + `/api/plan` seeded → Gantt renders seeded data.
-2. Excel import → plan replaces/merges → Gantt re-renders.
-3. Chat endpoint with tool-calling agent → edits apply → Gantt updates.
-4. Task modal + inline edits.
-5. Excel export.
+## 9. Решения (закрыты) & оставшиеся вопросы
+
+Все архитектурные вопросы ниже **решены**. Оставлены для трассируемости.
+
+1. **Библиотека Ганта** → **ReUI Gantt** (`@reui/gantt` через shadcn CLI). Домашний shadcn-компонент: headless-first, разделённые панели дерево+таймлайн, шкалы день→год, зум, drag/resize-планирование, прогресс, summary rollups, внешний CRUD-контракт. Copy-and-own: исходники ложатся в репо и совпадают с shadcn-темой. Берём **Radix UI**-флейвор (фронт уже на `radix-ui`). Предпочитаем ReUI-компоненты во всём приложении, где подходят.
+2. **Стриминг чата** → **TanStack AI** (`@tanstack/ai-client` / `ai-react`). У фронта уже в зависимостях `@tanstack/ai-client`, `@tanstack/ai-react`, `@tanstack/ai-openai`. Для чат-панели — TanStack AI (useChat / SSE-стриминг).
+3. **Содержимое модалки** → **расширенный набор**: имя, ассайни, даты, прогресс, статус, зависимости, приоритет, заметки — всё инлайн-редактируемое.
+4. **Персистентность плана** → **SQLite** (уже заведено через Alembic). План живёт в БД и переживает рестарты. Бэкенд — единственный источник правды.
+5. **Импорт Excel** → **replace** всего плана. **Точка роста**: merge-by-ID (задокументирован как будущее улучшение в ADR-0003).
+6. **Референс бэкенда** → решён (слоистый FastAPI, см. ADR-0002).
+7. **Даты в Excel** → Excel даёт только `длительность` + `предшественники`. Бэкенд делает **forward-scheduling** start/end: обход зависимостей от настраиваемой даты начала проекта; задача стартует на следующий день после окончания всех её предшественников. (Новое решение, продиктованное форматом Excel из ТЗ.)
+8. **MCP (обязательный пункт стека)** → инструменты чат-агента (move/add/dependency/reassign/progress) экспонируются как **MCP-сервер на FastMCP** (`fastmcp`, официальный Python SDK, pydantic v2), **встроенный в FastAPI-бэкенд**; LLM от OpenRouter подключается к нему как MCP-клиент для правок плана. Обоснование: ТЗ включает **MCP** в обязательные компоненты стека, а tool-calling-через-MCP — стандартный способ это закрыть. (См. ADR-0004.)
+
+### Поток данных чат-агента (решено)
+- Бэкенд читает текущий `Plan` **из БД** на каждый tool-call (единственный источник правды — без клиентской копии, без рассинхрона). Фронт отправляет через TanStack AI только сообщение пользователя; агент стримит правки обратно как AGUI-события.
+- **Grace-режим**: чат-панель прячется целиком, если `OPENROUTER_API_KEY` не сконфигурирован (probe `GET /api/chat` → `{"enabled": false}`).
+- **Стриминг (требование MVP)**: `/api/chat` стримит каждое событие tool-call по SSE по мере выдачи агентом; каждая применённая правка немедленно перерисовывает Гант (см. §3 «Мгновенно»).
+
+## 10. Вехи
+
+1. ✅ Скелет бэкенда (слои, Dishka) + `/api/plan` с seed → готово для Ганта.
+2. Импорт Excel → план заменяется → Гант перерисовывается. *(далее: `fstack-1zn` → `fstack-32l` → `fstack-sm8`)*
+3. ✅ Чат-эндпоинт с pydantic-ai + агентом на FastMCP tool-calling → правки применяются на каждый tool-call → стрим AGUI SSE.
+4. Модалка задачи + инлайн-правки.
+5. Экспорт Excel.
+
+Фронтенд-трек: оболочка (`fstack-t7t`), Гант (`fstack-w3g`), чат-панель с табами (`fstack-bd9`), модалка (`fstack-d2n`), кнопки upload/export (`fstack-s2s`), seeded fallback (`fstack-lmx`).
+
+## 11. Требования сдачи (из ТЗ)
+
+Это **обязательные артефакты** сдачи, отслеживаются задачами:
+
+1. **Git-репозиторий** (private/public) со всем перечисленным ниже.
+2. **Развёрнутое приложение** — ссылка на Render / Vercel / Fly.io / свою VM (бэкенд + фронтенд живые).
+3. **README** с:
+   - инструкциями запуска
+   - описанием архитектуры
+   - принятыми решениями
+   - **отдельным разделом о том, как использовались AI-ассистенты** при разработке
+4. **Демо-видео или GIF** основного потока: загрузка Excel → правка чатом → экспорт.
+5. **Пример Excel** для тестирования (в репо, напр. `examples/sample-plan.xlsx`).
+6. **Роадмап продакшена** — техдолг, осознанные остатки, чего не хватает для прода, риски, порядок закрытия (см. `docs/roadmap-to-production.md`).

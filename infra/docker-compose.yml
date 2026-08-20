@@ -1,0 +1,91 @@
+# Prod deployment stack: traefik + backend + frontend + dozzle.
+# Copy .env.example → .env, set FSTACK_DOMAIN + OPENROUTER_API_KEY, then:
+#   docker compose -f infra/docker-compose.yml --project-name fstack up -d
+# Traefik serves https://FSTACK_DOMAIN: /api + /mcp → backend, / → frontend,
+# dozzle logs at https://logs.FSTACK_DOMAIN (basic-auth, change the hash!).
+
+services:
+  traefik:
+    image: docker.io/library/traefik:v3.5
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.email=${LETSENCRYPT_EMAIL:?set LETSENCRYPT_EMAIL}
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge=true
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      - --entrypoints.websecure.http.tls.certResolver=le
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+
+  backend:
+    # Built from the backend dir (or replace with a registry image once CI
+    # publishes one).
+    image: fstack/backend:latest
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    environment:
+      FSTACK_DATABASE__URL: sqlite+aiosqlite:///data/fstack.db
+      FSTACK_OPENROUTER__API_KEY: ${OPENROUTER_API_KEY:-}
+      FSTACK_OPENROUTER__MODEL: ${OPENROUTER_MODEL:-openrouter/deepseek/deepseek-v4-pro-0813}
+      FSTACK_API__ALLOW_ORIGINS: '["https://${FSTACK_DOMAIN:?set FSTACK_DOMAIN}"]'
+    volumes:
+      - fstack_data:/app/data
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      # /api and /mcp are served by FastAPI; both routed here
+      - traefik.http.routers.fstack-api.rule=Host(`${FSTACK_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/mcp`))
+      - traefik.http.routers.fstack-api.entrypoints=websecure
+      - traefik.http.routers.fstack-api.tls.certresolver=le
+      - traefik.http.services.fstack-api.loadbalancer.server.port=8000
+
+  frontend:
+    image: fstack/frontend:latest
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    environment:
+      # Nitro server-fn proxies (API_BASE_URL) point at the backend container
+      API_BASE_URL: http://backend:8000
+      NITRO_PROXY_TARGET: http://backend:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.fstack-web.rule=Host(`${FSTACK_DOMAIN}`)
+      - traefik.http.routers.fstack-web.entrypoints=websecure
+      - traefik.http.routers.fstack-web.tls.certresolver=le
+      - traefik.http.services.fstack-web.loadbalancer.server.port=3000
+
+  dozzle:
+    image: docker.io/amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.fstack-logs.rule=Host(`logs.${FSTACK_DOMAIN:?set FSTACK_DOMAIN}`)
+      - traefik.http.routers.fstack-logs.entrypoints=websecure
+      - traefik.http.routers.fstack-logs.tls.certresolver=le
+      - traefik.http.routers.fstack-logs.middlewares=logs-auth
+      - traefik.http.services.fstack-logs.loadbalancer.server.port=8080
+      # basic-auth user "admin"; REPLACE THE HASH (htpasswd -nB admin):
+      - traefik.http.middlewares.logs-auth.basicauth.users=${DOZZLE_BASIC_AUTH:?set DOZZLE_BASIC_AUTH}
+
+volumes:
+  letsencrypt:
+  fstack_data:

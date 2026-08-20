@@ -33,8 +33,8 @@ Thumbs.db
 .omo/qa-evidence/
 .omo/*.bak.*
 
-# --- Codegraph index ---
-.codegraph/
+# --- Codegraph index (dir) + local symlink pointing at it ---
+.codegraph
 
 # Beads / Dolt files (added by bd init)
 .dolt/

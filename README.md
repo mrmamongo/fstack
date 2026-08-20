@@ -86,6 +86,8 @@ cp .env.example .env
 | `FSTACK_DOMAIN` | публичный домен приложения | `fstack.example.ru` |
 | `LETSENCRYPT_EMAIL` | почта для TLS-сертификата | `you@example.ru` |
 | `OPENROUTER_API_KEY` | ключ OpenRouter; пусто → чат скрыт (grace-режим) | `sk-or-...` |
+| `OPENROUTER_MODEL` | модель чат-агента (префикс `openrouter/<vendor>/<model>` для OpenRouter) | `openrouter/deepseek/deepseek-v4-pro-0813` |
+| `OPENROUTER_BASE_URL` | базовый URL OpenRouter-совместимого API (напр. aitunnel-гейт) | `https://openrouter.ai/api/v1` |
 | `DOZZLE_BASIC_AUTH` | basic-auth для логов: `htpasswd -nB admin` | `admin:$2y$...` |
 
 ### 2. Поднимаем стек
